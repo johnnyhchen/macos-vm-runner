@@ -24,6 +24,7 @@ final class RunStateTests: XCTestCase {
         let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent("vmrunner-tests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempRoot) }
+        try seedTemplateArtifacts(root: tempRoot, templateName: "default")
 
         let orchestrator = RunOrchestrator(
             fileManager: .default,
@@ -48,12 +49,17 @@ final class RunStateTests: XCTestCase {
         XCTAssertEqual(runMetadata.runID, result.runID)
         XCTAssertEqual(runMetadata.templateName, "default")
         XCTAssertEqual(runMetadata.cloneMode, .apfsCOW)
+        XCTAssertNotNil(runMetadata.diskImagePath)
+        XCTAssertNotNil(runMetadata.hardwareModelPath)
+        XCTAssertNotNil(runMetadata.machineIdentifierPath)
+        XCTAssertNotNil(runMetadata.auxiliaryStoragePath)
     }
 
     func testRunOrchestratorWritesFailureDiagnosticOnReadinessTimeout() throws {
         let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent("vmrunner-tests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempRoot) }
+        try seedTemplateArtifacts(root: tempRoot, templateName: "default")
 
         let orchestrator = RunOrchestrator(
             fileManager: .default,
@@ -86,5 +92,14 @@ final class RunStateTests: XCTestCase {
                 $0.state == .failed && ($0.note?.contains("readiness timeout") ?? false)
             })
         )
+    }
+
+    private func seedTemplateArtifacts(root: URL, templateName: String) throws {
+        let templateDir = root.appendingPathComponent("templates/\(templateName)", isDirectory: true)
+        try FileManager.default.createDirectory(at: templateDir, withIntermediateDirectories: true)
+        try Data("disk".utf8).write(to: templateDir.appendingPathComponent("disk.img"))
+        try Data("hardware-model".utf8).write(to: templateDir.appendingPathComponent("hardware-model.bin"))
+        try Data("machine-id".utf8).write(to: templateDir.appendingPathComponent("machine-id.bin"))
+        try Data("aux".utf8).write(to: templateDir.appendingPathComponent("aux.img"))
     }
 }

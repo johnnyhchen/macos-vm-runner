@@ -13,6 +13,10 @@ public struct RunMetadata: Codable, Equatable, Sendable {
     public let templateName: String
     public let requestedServices: [RunService]
     public let cloneMode: CloneMode?
+    public let diskImagePath: String?
+    public let hardwareModelPath: String?
+    public let machineIdentifierPath: String?
+    public let auxiliaryStoragePath: String?
     public let vmCPU: Int?
     public let vmMemGiB: Int?
     public let jobspecPath: String?
@@ -24,6 +28,10 @@ public struct RunMetadata: Codable, Equatable, Sendable {
         case templateName = "template_name"
         case requestedServices = "requested_services"
         case cloneMode = "clone_mode"
+        case diskImagePath = "disk_image_path"
+        case hardwareModelPath = "hardware_model_path"
+        case machineIdentifierPath = "machine_identifier_path"
+        case auxiliaryStoragePath = "auxiliary_storage_path"
         case vmCPU = "vm_cpu"
         case vmMemGiB = "vm_mem_gib"
         case jobspecPath = "jobspec_path"
@@ -35,6 +43,10 @@ public struct RunMetadata: Codable, Equatable, Sendable {
         templateName: String,
         requestedServices: [RunService],
         cloneMode: CloneMode?,
+        diskImagePath: String?,
+        hardwareModelPath: String?,
+        machineIdentifierPath: String?,
+        auxiliaryStoragePath: String?,
         vmCPU: Int?,
         vmMemGiB: Int?,
         jobspecPath: String?,
@@ -45,6 +57,10 @@ public struct RunMetadata: Codable, Equatable, Sendable {
         self.templateName = templateName
         self.requestedServices = requestedServices
         self.cloneMode = cloneMode
+        self.diskImagePath = diskImagePath
+        self.hardwareModelPath = hardwareModelPath
+        self.machineIdentifierPath = machineIdentifierPath
+        self.auxiliaryStoragePath = auxiliaryStoragePath
         self.vmCPU = vmCPU
         self.vmMemGiB = vmMemGiB
         self.jobspecPath = jobspecPath
@@ -63,6 +79,10 @@ public struct RunMetadata: Codable, Equatable, Sendable {
         templateName = try container.decode(String.self, forKey: .templateName)
         requestedServices = try container.decode([RunService].self, forKey: .requestedServices)
         cloneMode = try container.decodeIfPresent(CloneMode.self, forKey: .cloneMode)
+        diskImagePath = try container.decodeIfPresent(String.self, forKey: .diskImagePath)
+        hardwareModelPath = try container.decodeIfPresent(String.self, forKey: .hardwareModelPath)
+        machineIdentifierPath = try container.decodeIfPresent(String.self, forKey: .machineIdentifierPath)
+        auxiliaryStoragePath = try container.decodeIfPresent(String.self, forKey: .auxiliaryStoragePath)
         vmCPU = try container.decodeIfPresent(Int.self, forKey: .vmCPU)
         vmMemGiB = try container.decodeIfPresent(Int.self, forKey: .vmMemGiB)
         jobspecPath = try container.decodeIfPresent(String.self, forKey: .jobspecPath)

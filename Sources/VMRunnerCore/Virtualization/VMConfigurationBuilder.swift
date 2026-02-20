@@ -48,6 +48,7 @@ public struct VMConfigurationBuildRequest {
 
 public enum VMConfigurationBuilderError: Error, Equatable {
     case invalidHardwareModel
+    case unsupportedHardwareModel
     case invalidMachineIdentifier
     case bridgedNetworkingNotAllowed
     case bridgedInterfaceNotFound(String)
@@ -60,6 +61,8 @@ extension VMConfigurationBuilderError: LocalizedError {
         switch self {
         case .invalidHardwareModel:
             return "invalid macOS hardware model data"
+        case .unsupportedHardwareModel:
+            return "the hardware model isn't supported on the current host"
         case .invalidMachineIdentifier:
             return "invalid macOS machine identifier data"
         case .bridgedNetworkingNotAllowed:
@@ -92,9 +95,9 @@ public struct VMConfigurationBuilder {
         )]
         config.socketDevices = [VZVirtioSocketDeviceConfiguration()]
         config.graphicsDevices = [defaultGraphicsDevice()]
-        config.keyboards = [VZUSBKeyboardConfiguration()]
-        config.pointingDevices = [VZUSBScreenCoordinatePointingDeviceConfiguration()]
-        config.audioDevices = [VZVirtioSoundDeviceConfiguration()]
+        config.keyboards = [defaultKeyboardDevice()]
+        config.pointingDevices = [defaultPointingDevice()]
+        config.audioDevices = [defaultAudioDevice()]
 
         do {
             try config.validate()
@@ -111,6 +114,9 @@ public struct VMConfigurationBuilder {
         case let .persisted(hardwareModelData, machineIdentifierData, auxiliaryStorageURL):
             guard let hardwareModel = VZMacHardwareModel(dataRepresentation: hardwareModelData) else {
                 throw VMConfigurationBuilderError.invalidHardwareModel
+            }
+            guard hardwareModel.isSupported else {
+                throw VMConfigurationBuilderError.unsupportedHardwareModel
             }
             guard let machineIdentifier = VZMacMachineIdentifier(dataRepresentation: machineIdentifierData) else {
                 throw VMConfigurationBuilderError.invalidMachineIdentifier
@@ -138,6 +144,7 @@ public struct VMConfigurationBuilder {
 
         switch mode {
         case .nat:
+            networkDevice.macAddress = makeRandomLocallyAdministeredMACAddress()
             networkDevice.attachment = VZNATNetworkDeviceAttachment()
         case let .bridged(interfaceIdentifier):
             guard bridgedAllowed else {
@@ -151,11 +158,13 @@ public struct VMConfigurationBuilder {
                 guard let interface = interfaces.first(where: { $0.identifier == identifier }) else {
                     throw VMConfigurationBuilderError.bridgedInterfaceNotFound(identifier)
                 }
+                networkDevice.macAddress = makeRandomLocallyAdministeredMACAddress()
                 networkDevice.attachment = VZBridgedNetworkDeviceAttachment(interface: interface)
             } else {
                 guard let interface = interfaces.first else {
                     throw VMConfigurationBuilderError.bridgedNetworkUnavailable
                 }
+                networkDevice.macAddress = makeRandomLocallyAdministeredMACAddress()
                 networkDevice.attachment = VZBridgedNetworkDeviceAttachment(interface: interface)
             }
         }
@@ -177,5 +186,35 @@ public struct VMConfigurationBuilder {
             VZMacGraphicsDisplayConfiguration(widthInPixels: 1920, heightInPixels: 1200, pixelsPerInch: 80),
         ]
         return graphics
+    }
+
+    private func makeRandomLocallyAdministeredMACAddress() -> VZMACAddress {
+        let bytes = [0x02, Int.random(in: 0...255), Int.random(in: 0...255), Int.random(in: 0...255), Int.random(in: 0...255), Int.random(in: 0...255)]
+        let string = bytes.map { String(format: "%02x", $0) }.joined(separator: ":")
+        return VZMACAddress(string: string)!
+    }
+
+    private func defaultPointingDevice() -> VZPointingDeviceConfiguration {
+        if #available(macOS 14.0, *) {
+            return VZMacTrackpadConfiguration()
+        }
+        return VZUSBScreenCoordinatePointingDeviceConfiguration()
+    }
+
+    private func defaultKeyboardDevice() -> VZKeyboardConfiguration {
+        if #available(macOS 14.0, *) {
+            return VZMacKeyboardConfiguration()
+        }
+        return VZUSBKeyboardConfiguration()
+    }
+
+    private func defaultAudioDevice() -> VZVirtioSoundDeviceConfiguration {
+        let device = VZVirtioSoundDeviceConfiguration()
+        let input = VZVirtioSoundDeviceInputStreamConfiguration()
+        input.source = VZHostAudioInputStreamSource()
+        let output = VZVirtioSoundDeviceOutputStreamConfiguration()
+        output.sink = VZHostAudioOutputStreamSink()
+        device.streams = [input, output]
+        return device
     }
 }

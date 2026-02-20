@@ -21,18 +21,38 @@ struct Run: ParsableCommand {
     @Flag(name: .long, help: "Allow full-copy fallback when APFS clone semantics are unavailable.")
     var allowFullCopy = false
 
-    mutating func run() throws {
-        runInterrupted = false
-        let previousINT = signal(SIGINT, runSignalHandler)
-        let previousTERM = signal(SIGTERM, runSignalHandler)
-        defer {
-            signal(SIGINT, previousINT)
-            signal(SIGTERM, previousTERM)
-        }
+    @Flag(name: .long, help: "Launch VM in a GUI viewer process and keep it running.")
+    var gui = false
 
+    mutating func run() throws {
         do {
-            let orchestrator = RunOrchestrator(shouldStop: { runInterrupted })
-            let result = try orchestrator.execute(
+            if gui {
+                let prepared = try RunOrchestrator().prepareRun(
+                    templateName: templateName,
+                    jobspecPath: jobspec,
+                    allowFullCopy: allowFullCopy
+                )
+                let launch = try ViewerLauncher.launch(runDir: prepared.runDirectory)
+                print("run_id: \(prepared.runID)")
+                print("run_dir: \(prepared.runDirectory.path)")
+                print("clone_mode: \(prepared.cloneMode.rawValue)")
+                if launch.alreadyRunning {
+                    print("viewer_status: already_running pid=\(launch.pid)")
+                } else {
+                    print("viewer_status: launched pid=\(launch.pid)")
+                }
+                return
+            }
+
+            runInterrupted = false
+            let previousINT = signal(SIGINT, runSignalHandler)
+            let previousTERM = signal(SIGTERM, runSignalHandler)
+            defer {
+                signal(SIGINT, previousINT)
+                signal(SIGTERM, previousTERM)
+            }
+
+            let result = try RunOrchestrator(shouldStop: { runInterrupted }).execute(
                 templateName: templateName,
                 jobspecPath: jobspec,
                 allowFullCopy: allowFullCopy

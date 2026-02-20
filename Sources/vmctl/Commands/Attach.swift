@@ -22,28 +22,15 @@ struct Attach: ParsableCommand {
             throw ValidationError("run '\(runID)' is not active (state=\(runState.currentState.rawValue)).")
         }
 
-        try launchViewer(runDir: runDir.path)
-        print("viewer launched for run_id: \(runID)")
+        let launch = try ViewerLauncher.launch(runDir: runDir)
+        if launch.alreadyRunning {
+            print("viewer already running for run_id: \(runID) (pid=\(launch.pid))")
+        } else {
+            print("viewer launched for run_id: \(runID) (pid=\(launch.pid))")
+        }
     }
 
     private func isTerminal(_ state: RunLifecycleState) -> Bool {
         state == .stopped || state == .failed
-    }
-
-    private func launchViewer(runDir: String) throws {
-        let process = Process()
-        let localViewer = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
-            .appendingPathComponent(".build", isDirectory: true)
-            .appendingPathComponent("debug", isDirectory: true)
-            .appendingPathComponent("VMViewer", isDirectory: false)
-
-        if FileManager.default.isExecutableFile(atPath: localViewer.path) {
-            process.executableURL = localViewer
-            process.arguments = ["--run-dir", runDir]
-        } else {
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = ["swift", "run", "VMViewer", "--run-dir", runDir]
-        }
-        try process.run()
     }
 }

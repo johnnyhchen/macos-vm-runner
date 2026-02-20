@@ -13,6 +13,31 @@ public struct RunExecutionResult: Sendable {
     }
 }
 
+public struct PreparedRun: Sendable {
+    public let runID: String
+    public let runDirectory: URL
+    public let cloneMode: CloneMode
+
+    public init(runID: String, runDirectory: URL, cloneMode: CloneMode) {
+        self.runID = runID
+        self.runDirectory = runDirectory
+        self.cloneMode = cloneMode
+    }
+}
+
+public enum RunOrchestratorError: Error, Equatable {
+    case missingTemplateArtifact(path: String)
+}
+
+extension RunOrchestratorError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case let .missingTemplateArtifact(path):
+            return "missing template artifact: \(path)"
+        }
+    }
+}
+
 public struct RunOrchestrator {
     private let fileManager: FileManager
     private let env: [String: String]
@@ -46,7 +71,7 @@ public struct RunOrchestrator {
         self.shouldStop = shouldStop
     }
 
-    public func execute(templateName: String, jobspecPath: String?, allowFullCopy: Bool) throws -> RunExecutionResult {
+    public func prepareRun(templateName: String, jobspecPath: String?, allowFullCopy: Bool) throws -> PreparedRun {
         let paths = AppPaths.resolve(env: env)
         let config = try ConfigStore(fileManager: fileManager).loadOrCreate(paths: paths)
         let preflight = try preflightService.run(paths: paths, config: config, allowFullCopy: allowFullCopy)
@@ -56,38 +81,60 @@ public struct RunOrchestrator {
         let runDirectory = paths.runsDir.appendingPathComponent(runID, isDirectory: true)
         let sharedDirectory = runDirectory.appendingPathComponent("shared", isDirectory: true)
         let logsDirectory = runDirectory.appendingPathComponent("logs", isDirectory: true)
-        let diskImageFile = runDirectory.appendingPathComponent("disk.img", isDirectory: false)
         let runJSONFile = runDirectory.appendingPathComponent("run.json", isDirectory: false)
         let runStateFile = runDirectory.appendingPathComponent("run-state.json", isDirectory: false)
 
         try fileManager.createDirectory(at: sharedDirectory, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: logsDirectory, withIntermediateDirectories: true)
-        try cloneTemplateDisk(templateName: templateName, paths: paths, cloneMode: preflight.cloneMode, destination: diskImageFile)
+
+        let artifacts = try materializeTemplateArtifacts(
+            templateName: templateName,
+            paths: paths,
+            cloneMode: preflight.cloneMode,
+            runDirectory: runDirectory
+        )
 
         let runMetadata = RunMetadata(
             runID: runID,
             templateName: templateName,
             requestedServices: [.ssh],
             cloneMode: preflight.cloneMode,
-            vmCPU: nil,
-            vmMemGiB: nil,
+            diskImagePath: artifacts.diskImageURL.path,
+            hardwareModelPath: artifacts.hardwareModelURL.path,
+            machineIdentifierPath: artifacts.machineIdentifierURL.path,
+            auxiliaryStoragePath: artifacts.auxiliaryStorageURL.path,
+            vmCPU: config.vmCPU,
+            vmMemGiB: config.vmMemGiB,
             jobspecPath: jobspecPath,
             createdAt: dateProvider()
         )
         try writeRunMetadata(runMetadata, to: runJSONFile)
 
         let runStateStore = RunStateStore(fileURL: runStateFile, fileManager: fileManager)
+        try runStateStore.initialize(runID: runID, note: "run created")
+
+        return PreparedRun(runID: runID, runDirectory: runDirectory, cloneMode: preflight.cloneMode)
+    }
+
+    public func execute(templateName: String, jobspecPath: String?, allowFullCopy: Bool) throws -> RunExecutionResult {
+        let preparedRun = try prepareRun(templateName: templateName, jobspecPath: jobspecPath, allowFullCopy: allowFullCopy)
+        let runID = preparedRun.runID
+        let runDirectory = preparedRun.runDirectory
+        let preflightCloneMode = preparedRun.cloneMode
+        let sharedDirectory = runDirectory.appendingPathComponent("shared", isDirectory: true)
+        let runStateFile = runDirectory.appendingPathComponent("run-state.json", isDirectory: false)
+
+        let runStateStore = RunStateStore(fileURL: runStateFile, fileManager: fileManager)
         var stateMachine = RunStateMachine()
 
         do {
-            try runStateStore.initialize(runID: runID, note: "run created")
             if shouldStop() {
                 try runStateStore.appendTransition(state: .stopping, note: "interrupted before boot")
                 try runStateStore.appendTransition(state: .stopped, note: "run stopped on signal")
                 return RunExecutionResult(runID: runID, runDirectory: runDirectory, finalState: .stopped)
             }
             try stateMachine.transition(to: .booting)
-            try runStateStore.appendTransition(state: .booting, note: "boot sequence started (\(preflight.cloneMode.rawValue))")
+            try runStateStore.appendTransition(state: .booting, note: "boot sequence started (\(preflightCloneMode.rawValue))")
             if simulateGuestSignals {
                 try emitSimulatedGuestReadySignals(sharedDirectory: sharedDirectory)
             }
@@ -121,21 +168,95 @@ public struct RunOrchestrator {
         }
     }
 
-    private func cloneTemplateDisk(
+    private struct RunArtifactPaths {
+        let diskImageURL: URL
+        let hardwareModelURL: URL
+        let machineIdentifierURL: URL
+        let auxiliaryStorageURL: URL
+    }
+
+    private func materializeTemplateArtifacts(
         templateName: String,
         paths: AppPaths,
         cloneMode: CloneMode,
-        destination: URL
-    ) throws {
-        let source = paths.templatesDir
-            .appendingPathComponent(templateName, isDirectory: true)
-            .appendingPathComponent("disk.img", isDirectory: false)
-        if !fileManager.fileExists(atPath: source.path) {
-            let parent = source.deletingLastPathComponent()
-            try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
-            try Data("placeholder-template-disk".utf8).write(to: source, options: .atomic)
-        }
+        runDirectory: URL
+    ) throws -> RunArtifactPaths {
+        let templateDirectory = resolveTemplateDirectory(templateName: templateName, paths: paths)
+        let templateDisk = try resolveExistingArtifact(
+            in: templateDirectory,
+            candidates: ["disk.img", "Disk.img"],
+            label: "disk image"
+        )
+        let templateHardwareModel = try resolveExistingArtifact(
+            in: templateDirectory,
+            candidates: ["hardware-model.bin", "HardwareModel"],
+            label: "hardware model"
+        )
+        let templateMachineIdentifier = try resolveExistingArtifact(
+            in: templateDirectory,
+            candidates: ["machine-id.bin", "MachineIdentifier"],
+            label: "machine identifier"
+        )
+        let templateAuxiliaryStorage = try resolveExistingArtifact(
+            in: templateDirectory,
+            candidates: ["aux.img", "AuxiliaryStorage"],
+            label: "auxiliary storage"
+        )
 
+        let diskDestination = runDirectory.appendingPathComponent("disk.img", isDirectory: false)
+        let hardwareModelDestination = runDirectory.appendingPathComponent("hardware-model.bin", isDirectory: false)
+        let machineIdentifierDestination = runDirectory.appendingPathComponent("machine-id.bin", isDirectory: false)
+        let auxiliaryStorageDestination = runDirectory.appendingPathComponent("aux.img", isDirectory: false)
+
+        try cloneOrCopyFile(source: templateDisk, destination: diskDestination, cloneMode: cloneMode)
+        try copyFile(source: templateHardwareModel, destination: hardwareModelDestination)
+        try copyFile(source: templateMachineIdentifier, destination: machineIdentifierDestination)
+        try cloneOrCopyFile(source: templateAuxiliaryStorage, destination: auxiliaryStorageDestination, cloneMode: cloneMode)
+
+        return RunArtifactPaths(
+            diskImageURL: diskDestination,
+            hardwareModelURL: hardwareModelDestination,
+            machineIdentifierURL: machineIdentifierDestination,
+            auxiliaryStorageURL: auxiliaryStorageDestination
+        )
+    }
+
+    private func resolveTemplateDirectory(templateName: String, paths: AppPaths) -> URL {
+        if templateName.hasPrefix("/") || templateName.hasPrefix("~") {
+            let expanded = NSString(string: templateName).expandingTildeInPath
+            return URL(fileURLWithPath: expanded, isDirectory: true)
+        }
+        return paths.templatesDir.appendingPathComponent(templateName, isDirectory: true)
+    }
+
+    private func resolveExistingArtifact(
+        in directory: URL,
+        candidates: [String],
+        label: String
+    ) throws -> URL {
+        for candidate in candidates {
+            let path = directory.appendingPathComponent(candidate, isDirectory: false)
+            if fileManager.fileExists(atPath: path.path) {
+                return path
+            }
+        }
+        let expected = candidates
+            .map { directory.appendingPathComponent($0, isDirectory: false).path }
+            .joined(separator: " or ")
+        throw RunOrchestratorError.missingTemplateArtifact(path: "\(label) expected at \(expected)")
+    }
+
+    private func copyFile(source: URL, destination: URL) throws {
+        if fileManager.fileExists(atPath: destination.path) {
+            try fileManager.removeItem(at: destination)
+        }
+        try fileManager.copyItem(at: source, to: destination)
+    }
+
+    private func cloneOrCopyFile(source: URL, destination: URL, cloneMode: CloneMode) throws {
+        if fileManager.fileExists(atPath: destination.path) {
+            try fileManager.removeItem(at: destination)
+        }
         switch cloneMode {
         case .apfsCOW:
             if clonefile(source.path, destination.path, 0) != 0 {
