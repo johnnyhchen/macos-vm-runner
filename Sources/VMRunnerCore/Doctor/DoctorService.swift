@@ -3,10 +3,12 @@ import Foundation
 public struct DoctorResult: Sendable {
     public let paths: AppPaths
     public let config: RunnerConfig
+    public let preflight: PreflightResult
 
-    public init(paths: AppPaths, config: RunnerConfig) {
+    public init(paths: AppPaths, config: RunnerConfig, preflight: PreflightResult) {
         self.paths = paths
         self.config = config
+        self.preflight = preflight
     }
 
     public func lines() -> [String] {
@@ -20,6 +22,9 @@ public struct DoctorResult: Sendable {
             "default_network_mode: \(config.defaultNetworkMode.rawValue)",
             "vm_cpu: \(config.vmCPU)",
             "vm_mem_gib: \(config.vmMemGiB)",
+            "filesystem_type: \(preflight.filesystemType)",
+            "clone_mode: \(preflight.cloneMode.rawValue)",
+            "free_disk_gib: \(preflight.freeDiskGiB)",
         ]
     }
 }
@@ -31,6 +36,7 @@ public enum DoctorService {
     ) throws -> DoctorResult {
         let paths = AppPaths.resolve(env: env)
         let configStore = ConfigStore(fileManager: fileManager)
+        let preflightService = PreflightService(fileManager: fileManager)
 
         try fileManager.createDirectory(at: paths.baseDataDir, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: paths.configDir, withIntermediateDirectories: true)
@@ -38,7 +44,7 @@ public enum DoctorService {
         try fileManager.createDirectory(at: paths.runsDir, withIntermediateDirectories: true)
 
         let config = try configStore.loadOrCreate(paths: paths)
-        return DoctorResult(paths: paths, config: config)
+        let preflight = try preflightService.run(paths: paths, config: config, allowFullCopy: false)
+        return DoctorResult(paths: paths, config: config, preflight: preflight)
     }
 }
-

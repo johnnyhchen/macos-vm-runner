@@ -23,7 +23,11 @@ final class RunStateTests: XCTestCase {
             fileManager: .default,
             env: ["MACOS_VM_RUNNER_HOME": tempRoot.path]
         )
-        let result = try orchestrator.execute(templateName: "default", jobspecPath: "/tmp/jobspec.sh")
+        let result = try orchestrator.execute(
+            templateName: "default",
+            jobspecPath: "/tmp/jobspec.sh",
+            allowFullCopy: false
+        )
 
         let stateFile = result.runDirectory.appendingPathComponent("run-state.json")
         let runJSONFile = result.runDirectory.appendingPathComponent("run.json")
@@ -37,6 +41,6 @@ final class RunStateTests: XCTestCase {
         XCTAssertEqual(state.history.map(\.state), [.created, .booting, .ready, .runningJob, .stopping, .stopped])
         XCTAssertEqual(runMetadata.runID, result.runID)
         XCTAssertEqual(runMetadata.templateName, "default")
+        XCTAssertEqual(runMetadata.cloneMode, .apfsCOW)
     }
 }
-

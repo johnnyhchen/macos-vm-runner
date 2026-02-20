@@ -27,7 +27,7 @@ This folder breaks `docs/design.md` into commit-sized tasks with explicit QA for
 | 01 | Swift package + CLI skeleton | DONE | `swift build`, `vmctl --help` |
 | 02 | Persistent config + base dirs | DONE | `swift test`, `vmctl doctor` |
 | 03 | Versioned schemas + run journal | DONE | `swift test` (fixtures) |
-| 04 | APFS clone + disk preflight | TODO | `swift test`, `vmctl doctor` |
+| 04 | APFS clone + disk preflight | DONE | `swift test`, `vmctl doctor` |
 | 05 | VM config builder (NAT+VirtioFS+vsock) | TODO | `swift build` |
 | 06 | Control plane protocol (vsock) + ready.json | TODO | `swift test` |
 | 07 | `vmctl run` lifecycle + gc/kill | TODO | `swift build` (manual smoke) |

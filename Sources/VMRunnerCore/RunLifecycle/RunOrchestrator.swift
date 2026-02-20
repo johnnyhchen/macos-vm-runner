@@ -16,19 +16,24 @@ public struct RunOrchestrator {
     private let fileManager: FileManager
     private let env: [String: String]
     private let dateProvider: () -> Date
+    private let preflightService: PreflightService
 
     public init(
         fileManager: FileManager = .default,
         env: [String: String] = ProcessInfo.processInfo.environment,
-        dateProvider: @escaping () -> Date = Date.init
+        dateProvider: @escaping () -> Date = Date.init,
+        preflightService: PreflightService = PreflightService()
     ) {
         self.fileManager = fileManager
         self.env = env
         self.dateProvider = dateProvider
+        self.preflightService = preflightService
     }
 
-    public func execute(templateName: String, jobspecPath: String?) throws -> RunExecutionResult {
+    public func execute(templateName: String, jobspecPath: String?, allowFullCopy: Bool) throws -> RunExecutionResult {
         let paths = AppPaths.resolve(env: env)
+        let config = try ConfigStore(fileManager: fileManager).loadOrCreate(paths: paths)
+        let preflight = try preflightService.run(paths: paths, config: config, allowFullCopy: allowFullCopy)
         try fileManager.createDirectory(at: paths.runsDir, withIntermediateDirectories: true)
 
         let runID = "run-\(Int(dateProvider().timeIntervalSince1970))-\(UUID().uuidString.prefix(8))"
@@ -45,6 +50,7 @@ public struct RunOrchestrator {
             runID: runID,
             templateName: templateName,
             requestedServices: [.ssh],
+            cloneMode: preflight.cloneMode,
             vmCPU: nil,
             vmMemGiB: nil,
             jobspecPath: jobspecPath,
@@ -58,7 +64,7 @@ public struct RunOrchestrator {
         do {
             try runStateStore.initialize(runID: runID, note: "run created")
             try stateMachine.transition(to: .booting)
-            try runStateStore.appendTransition(state: .booting, note: "boot sequence started")
+            try runStateStore.appendTransition(state: .booting, note: "boot sequence started (\(preflight.cloneMode.rawValue))")
             try stateMachine.transition(to: .ready)
             try runStateStore.appendTransition(state: .ready, note: "guest ready")
             try stateMachine.transition(to: .runningJob)
@@ -85,4 +91,3 @@ public struct RunOrchestrator {
         try data.write(to: fileURL, options: .atomic)
     }
 }
-
