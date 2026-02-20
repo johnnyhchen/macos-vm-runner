@@ -17,17 +17,29 @@ public struct RunOrchestrator {
     private let env: [String: String]
     private let dateProvider: () -> Date
     private let preflightService: PreflightService
+    private let controlPlaneClient: any ControlPlaneClient
+    private let readinessTimeout: TimeInterval
+    private let pollInterval: TimeInterval
+    private let simulateGuestSignals: Bool
 
     public init(
         fileManager: FileManager = .default,
         env: [String: String] = ProcessInfo.processInfo.environment,
         dateProvider: @escaping () -> Date = Date.init,
-        preflightService: PreflightService = PreflightService()
+        preflightService: PreflightService = PreflightService(),
+        controlPlaneClient: any ControlPlaneClient = FileBackedControlPlaneClient(),
+        readinessTimeout: TimeInterval = 5,
+        pollInterval: TimeInterval = 0.2,
+        simulateGuestSignals: Bool = true
     ) {
         self.fileManager = fileManager
         self.env = env
         self.dateProvider = dateProvider
         self.preflightService = preflightService
+        self.controlPlaneClient = controlPlaneClient
+        self.readinessTimeout = readinessTimeout
+        self.pollInterval = pollInterval
+        self.simulateGuestSignals = simulateGuestSignals
     }
 
     public func execute(templateName: String, jobspecPath: String?, allowFullCopy: Bool) throws -> RunExecutionResult {
@@ -65,8 +77,16 @@ public struct RunOrchestrator {
             try runStateStore.initialize(runID: runID, note: "run created")
             try stateMachine.transition(to: .booting)
             try runStateStore.appendTransition(state: .booting, note: "boot sequence started (\(preflight.cloneMode.rawValue))")
+            if simulateGuestSignals {
+                try emitSimulatedGuestReadySignals(sharedDirectory: sharedDirectory)
+            }
+            let readySignal = try controlPlaneClient.waitForReady(
+                sharedDirectory: sharedDirectory,
+                timeout: readinessTimeout,
+                pollInterval: pollInterval
+            )
             try stateMachine.transition(to: .ready)
-            try runStateStore.appendTransition(state: .ready, note: "guest ready")
+            try runStateStore.appendTransition(state: .ready, note: "guest ready via control plane boot_id=\(readySignal.bootID)")
             try stateMachine.transition(to: .runningJob)
             try runStateStore.appendTransition(state: .runningJob, note: "job execution started")
             try stateMachine.transition(to: .stopping)
@@ -81,6 +101,34 @@ public struct RunOrchestrator {
             }
             throw error
         }
+    }
+
+    private func emitSimulatedGuestReadySignals(sharedDirectory: URL) throws {
+        let bootID = "boot-\(UUID().uuidString.prefix(8))"
+        let ready = ReadySignal(bootID: bootID, phase: "ready", ok: true, errors: [], updatedAt: dateProvider())
+        let readyFile = sharedDirectory.appendingPathComponent("ready.json", isDirectory: false)
+        let messageFile = sharedDirectory.appendingPathComponent("vsock-messages.jsonl", isDirectory: false)
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let readyData = try encoder.encode(ready)
+        try readyData.write(to: readyFile, options: .atomic)
+
+        let messageEncoder = JSONEncoder()
+        messageEncoder.dateEncodingStrategy = .iso8601
+        let hello = ControlPlaneMessage(type: .hello, bootID: bootID, detail: "simulated guest bootstrap")
+        let readyMessage = ControlPlaneMessage(type: .ready, bootID: bootID, detail: "simulated ready")
+        let helloLine = try String(data: messageEncoder.encode(hello), encoding: .utf8)
+        let readyLine = try String(data: messageEncoder.encode(readyMessage), encoding: .utf8)
+        guard let helloLine, let readyLine else {
+            throw ControlPlaneError.invalidReadySignal("failed to encode control-plane messages as UTF-8")
+        }
+        let content = "\(helloLine)\n\(readyLine)\n"
+        guard let contentData = content.data(using: .utf8) else {
+            throw ControlPlaneError.invalidReadySignal("failed to serialize vsock message log")
+        }
+        try contentData.write(to: messageFile, options: .atomic)
     }
 
     private func writeRunMetadata(_ metadata: RunMetadata, to fileURL: URL) throws {

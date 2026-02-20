@@ -23,5 +23,4 @@ Make readiness and lifecycle robust without depending on “network up + SSH”.
 
 ## QA
 
-- [ ] `swift test`
-
+- [x] `swift test`
