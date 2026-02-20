@@ -23,6 +23,5 @@ Prevent “silent full copy” and disk exhaustion by adding explicit preflight 
 
 ## QA
 
-- [ ] `swift test` (unit tests with injected FS probes)
-- [ ] `swift run vmctl doctor`
-
+- [x] `swift test` (unit tests with injected FS probes)
+- [x] `swift run vmctl doctor`

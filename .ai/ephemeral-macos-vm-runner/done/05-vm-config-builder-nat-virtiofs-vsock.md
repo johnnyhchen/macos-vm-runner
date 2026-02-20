@@ -23,5 +23,4 @@ Introduce a single place that produces a validated `VZVirtualMachineConfiguratio
 
 ## QA
 
-- [ ] `swift build`
-
+- [x] `swift build`

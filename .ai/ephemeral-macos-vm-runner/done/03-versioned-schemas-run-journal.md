@@ -24,5 +24,4 @@ Define versioned on-disk schema types and durable run journaling (`run-state.jso
 
 ## QA
 
-- [ ] `swift test` (decode/encode fixtures)
-
+- [x] `swift test` (decode/encode fixtures)
