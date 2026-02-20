@@ -28,6 +28,5 @@ Turn the building blocks into a usable run lifecycle with cleanup guarantees.
 
 ## QA
 
-- [ ] `swift build`
-- [ ] Manual smoke: `swift run vmctl doctor`
-
+- [x] `swift build`
+- [x] Manual smoke: `swift run vmctl doctor`

@@ -1,6 +1,13 @@
 import Foundation
+import Darwin
 import ArgumentParser
 import VMRunnerCore
+
+private var runInterrupted = false
+
+private func runSignalHandler(_ signal: Int32) {
+    runInterrupted = true
+}
 
 struct Run: ParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Start a VM run from a template.")
@@ -15,8 +22,17 @@ struct Run: ParsableCommand {
     var allowFullCopy = false
 
     mutating func run() throws {
+        runInterrupted = false
+        let previousINT = signal(SIGINT, runSignalHandler)
+        let previousTERM = signal(SIGTERM, runSignalHandler)
+        defer {
+            signal(SIGINT, previousINT)
+            signal(SIGTERM, previousTERM)
+        }
+
         do {
-            let result = try RunOrchestrator().execute(
+            let orchestrator = RunOrchestrator(shouldStop: { runInterrupted })
+            let result = try orchestrator.execute(
                 templateName: templateName,
                 jobspecPath: jobspec,
                 allowFullCopy: allowFullCopy

@@ -51,22 +51,6 @@ struct VNC: ParsableCommand {
     }
 }
 
-struct Kill: ParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "Stop a VM run.")
-
-    mutating func run() throws {
-        PlaceholderCommands.run("kill")
-    }
-}
-
-struct GC: ParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "gc", abstract: "Garbage collect old VM runs.")
-
-    mutating func run() throws {
-        PlaceholderCommands.run("gc")
-    }
-}
-
 struct Migrate: ParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Migrate on-disk schemas.")
 
