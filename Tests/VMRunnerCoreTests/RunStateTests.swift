@@ -1,0 +1,42 @@
+import Foundation
+import XCTest
+@testable import VMRunnerCore
+
+final class RunStateTests: XCTestCase {
+    func testRunStateMachineHappyPathTransitions() throws {
+        var machine = RunStateMachine()
+        try machine.transition(to: .booting)
+        try machine.transition(to: .ready)
+        try machine.transition(to: .runningJob)
+        try machine.transition(to: .stopping)
+        try machine.transition(to: .stopped)
+
+        XCTAssertEqual(machine.state, .stopped)
+    }
+
+    func testRunOrchestratorWritesRunStateHistory() throws {
+        let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("vmrunner-tests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let orchestrator = RunOrchestrator(
+            fileManager: .default,
+            env: ["MACOS_VM_RUNNER_HOME": tempRoot.path]
+        )
+        let result = try orchestrator.execute(templateName: "default", jobspecPath: "/tmp/jobspec.sh")
+
+        let stateFile = result.runDirectory.appendingPathComponent("run-state.json")
+        let runJSONFile = result.runDirectory.appendingPathComponent("run.json")
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let state = try decoder.decode(RunStateFile.self, from: Data(contentsOf: stateFile))
+        let runMetadata = try decoder.decode(RunMetadata.self, from: Data(contentsOf: runJSONFile))
+
+        XCTAssertEqual(state.currentState, .stopped)
+        XCTAssertEqual(state.history.map(\.state), [.created, .booting, .ready, .runningJob, .stopping, .stopped])
+        XCTAssertEqual(runMetadata.runID, result.runID)
+        XCTAssertEqual(runMetadata.templateName, "default")
+    }
+}
+
