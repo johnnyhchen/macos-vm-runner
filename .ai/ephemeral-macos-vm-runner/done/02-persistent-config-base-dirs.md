@@ -26,6 +26,5 @@ Add a persistent runner config and base-directory resolution consistent with `do
 
 ## QA
 
-- [ ] `swift test`
-- [ ] `swift run vmctl doctor`
-
+- [x] `swift test`
+- [x] `swift run vmctl doctor`

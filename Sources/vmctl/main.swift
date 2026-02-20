@@ -1,7 +1,6 @@
 import ArgumentParser
 import VMRunnerCore
 
-@main
 struct VMCTL: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "vmctl",
@@ -18,14 +17,6 @@ struct VMCTL: ParsableCommand {
             Migrate.self,
         ]
     )
-}
-
-struct Doctor: ParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "Check local environment readiness.")
-
-    mutating func run() throws {
-        PlaceholderCommands.run("doctor")
-    }
 }
 
 struct Template: ParsableCommand {
@@ -92,3 +83,4 @@ struct Migrate: ParsableCommand {
     }
 }
 
+VMCTL.main()
