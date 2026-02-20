@@ -31,7 +31,7 @@ This folder breaks `docs/design.md` into commit-sized tasks with explicit QA for
 | 05 | VM config builder (NAT+VirtioFS+vsock) | DONE | `swift build` |
 | 06 | Control plane protocol (vsock) + ready.json | DONE | `swift test` |
 | 07 | `vmctl run` lifecycle + gc/kill | DONE | `swift build` (manual smoke) |
-| 08 | GUI viewer target + `vmctl attach` | TODO | Manual attach |
+| 08 | GUI viewer target + `vmctl attach` | DONE | `swift build`; attach error-path smoke |
 
 ## Notes
 

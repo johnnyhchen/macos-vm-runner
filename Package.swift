@@ -9,6 +9,7 @@ let package = Package(
     products: [
         .library(name: "VMRunnerCore", targets: ["VMRunnerCore"]),
         .executable(name: "vmctl", targets: ["vmctl"]),
+        .executable(name: "VMViewer", targets: ["VMViewer"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.3.0"),
@@ -17,6 +18,13 @@ let package = Package(
         .target(name: "VMRunnerCore"),
         .executableTarget(
             name: "vmctl",
+            dependencies: [
+                "VMRunnerCore",
+                .product(name: "ArgumentParser", package: "swift-argument-parser"),
+            ]
+        ),
+        .executableTarget(
+            name: "VMViewer",
             dependencies: [
                 "VMRunnerCore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),

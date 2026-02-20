@@ -27,14 +27,6 @@ struct Template: ParsableCommand {
     }
 }
 
-struct Attach: ParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "Attach GUI viewer to a running VM.")
-
-    mutating func run() throws {
-        PlaceholderCommands.run("attach")
-    }
-}
-
 struct SSH: ParsableCommand {
     static let configuration = CommandConfiguration(commandName: "ssh", abstract: "Connect to a VM over SSH.")
 

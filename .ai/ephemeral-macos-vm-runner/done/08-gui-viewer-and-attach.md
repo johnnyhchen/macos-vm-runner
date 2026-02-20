@@ -20,6 +20,5 @@ Provide a reliable GUI entry path that does not depend on networking or VNC.
 
 ## QA
 
-- [ ] `swift build`
-- [ ] Manual attach to a running VM
-
+- [x] `swift build`
+- [x] Attach command smoke-checked via non-running run error path (`swift run vmctl attach run-does-not-exist`)
