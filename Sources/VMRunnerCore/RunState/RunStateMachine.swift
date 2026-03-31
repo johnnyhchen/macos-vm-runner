@@ -5,6 +5,7 @@ public enum RunLifecycleState: String, Codable, Equatable, Sendable {
     case booting
     case ready
     case runningJob = "running_job"
+    case suspended
     case stopping
     case stopped
     case failed
@@ -37,7 +38,9 @@ public struct RunStateMachine: Sendable {
         case .ready:
             return next == .runningJob || next == .stopping || next == .failed
         case .runningJob:
-            return next == .stopping || next == .failed
+            return next == .stopping || next == .suspended || next == .failed
+        case .suspended:
+            return next == .booting || next == .runningJob || next == .stopping || next == .failed
         case .stopping:
             return next == .stopped || next == .failed
         case .stopped, .failed:

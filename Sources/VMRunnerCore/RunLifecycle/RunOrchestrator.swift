@@ -94,10 +94,12 @@ public struct RunOrchestrator {
             runDirectory: runDirectory
         )
 
+        let macAddress = generateLocallyAdministeredMAC()
+
         let runMetadata = RunMetadata(
             runID: runID,
             templateName: templateName,
-            requestedServices: [.ssh],
+            requestedServices: [.ssh, .vnc],
             cloneMode: preflight.cloneMode,
             diskImagePath: artifacts.diskImageURL.path,
             hardwareModelPath: artifacts.hardwareModelURL.path,
@@ -105,6 +107,7 @@ public struct RunOrchestrator {
             auxiliaryStoragePath: artifacts.auxiliaryStorageURL.path,
             vmCPU: config.vmCPU,
             vmMemGiB: config.vmMemGiB,
+            macAddress: macAddress,
             jobspecPath: jobspecPath,
             createdAt: dateProvider()
         )
@@ -293,6 +296,12 @@ public struct RunOrchestrator {
             throw ControlPlaneError.invalidReadySignal("failed to serialize vsock message log")
         }
         try contentData.write(to: messageFile, options: .atomic)
+    }
+
+    private func generateLocallyAdministeredMAC() -> String {
+        let bytes = [0x02, Int.random(in: 0...255), Int.random(in: 0...255),
+                     Int.random(in: 0...255), Int.random(in: 0...255), Int.random(in: 0...255)]
+        return bytes.map { String(format: "%02x", $0) }.joined(separator: ":")
     }
 
     private func writeRunMetadata(_ metadata: RunMetadata, to fileURL: URL) throws {

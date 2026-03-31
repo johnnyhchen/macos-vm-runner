@@ -24,6 +24,7 @@ public struct VMConfigurationBuildRequest {
     public let sharedDirectoryTag: String
     public let network: VMNetworkConfiguration
     public let bridgedAllowed: Bool
+    public let macAddress: String?
 
     public init(
         platform: VMPlatformSource,
@@ -33,7 +34,8 @@ public struct VMConfigurationBuildRequest {
         sharedDirectoryURL: URL,
         sharedDirectoryTag: String = "shared",
         network: VMNetworkConfiguration,
-        bridgedAllowed: Bool
+        bridgedAllowed: Bool,
+        macAddress: String? = nil
     ) {
         self.platform = platform
         self.cpuCount = cpuCount
@@ -43,6 +45,7 @@ public struct VMConfigurationBuildRequest {
         self.sharedDirectoryTag = sharedDirectoryTag
         self.network = network
         self.bridgedAllowed = bridgedAllowed
+        self.macAddress = macAddress
     }
 }
 
@@ -77,10 +80,20 @@ extension VMConfigurationBuilderError: LocalizedError {
     }
 }
 
+public struct VMConfigurationBuildResult {
+    public let configuration: VZVirtualMachineConfiguration
+    public let macAddress: String
+}
+
 public struct VMConfigurationBuilder {
     public init() {}
 
     public func build(request: VMConfigurationBuildRequest) throws -> VZVirtualMachineConfiguration {
+        let result = try buildWithDetails(request: request)
+        return result.configuration
+    }
+
+    public func buildWithDetails(request: VMConfigurationBuildRequest) throws -> VMConfigurationBuildResult {
         let config = VZVirtualMachineConfiguration()
         config.bootLoader = VZMacOSBootLoader()
         config.platform = try buildPlatform(from: request.platform)
@@ -88,7 +101,9 @@ public struct VMConfigurationBuilder {
         config.cpuCount = request.cpuCount
         config.memorySize = request.memoryBytes
         config.storageDevices = [try makeStorageDevice(diskImageURL: request.diskImageURL)]
-        config.networkDevices = [try makeNetworkDevice(mode: request.network, bridgedAllowed: request.bridgedAllowed)]
+
+        let networkDevice = try makeNetworkDevice(mode: request.network, bridgedAllowed: request.bridgedAllowed, macAddress: request.macAddress)
+        config.networkDevices = [networkDevice]
         config.directorySharingDevices = [makeSharedDirectoryDevice(
             sharedDirectoryURL: request.sharedDirectoryURL,
             tag: request.sharedDirectoryTag
@@ -104,7 +119,10 @@ public struct VMConfigurationBuilder {
         } catch {
             throw VMConfigurationBuilderError.validationFailed(error.localizedDescription)
         }
-        return config
+        return VMConfigurationBuildResult(
+            configuration: config,
+            macAddress: networkDevice.macAddress.string
+        )
     }
 
     private func buildPlatform(from source: VMPlatformSource) throws -> VZMacPlatformConfiguration {
@@ -138,13 +156,15 @@ public struct VMConfigurationBuilder {
 
     private func makeNetworkDevice(
         mode: VMNetworkConfiguration,
-        bridgedAllowed: Bool
+        bridgedAllowed: Bool,
+        macAddress: String? = nil
     ) throws -> VZVirtioNetworkDeviceConfiguration {
         let networkDevice = VZVirtioNetworkDeviceConfiguration()
+        let mac = macAddress.flatMap { VZMACAddress(string: $0) } ?? makeRandomLocallyAdministeredMACAddress()
 
         switch mode {
         case .nat:
-            networkDevice.macAddress = makeRandomLocallyAdministeredMACAddress()
+            networkDevice.macAddress = mac
             networkDevice.attachment = VZNATNetworkDeviceAttachment()
         case let .bridged(interfaceIdentifier):
             guard bridgedAllowed else {
@@ -158,13 +178,13 @@ public struct VMConfigurationBuilder {
                 guard let interface = interfaces.first(where: { $0.identifier == identifier }) else {
                     throw VMConfigurationBuilderError.bridgedInterfaceNotFound(identifier)
                 }
-                networkDevice.macAddress = makeRandomLocallyAdministeredMACAddress()
+                networkDevice.macAddress = mac
                 networkDevice.attachment = VZBridgedNetworkDeviceAttachment(interface: interface)
             } else {
                 guard let interface = interfaces.first else {
                     throw VMConfigurationBuilderError.bridgedNetworkUnavailable
                 }
-                networkDevice.macAddress = makeRandomLocallyAdministeredMACAddress()
+                networkDevice.macAddress = mac
                 networkDevice.attachment = VZBridgedNetworkDeviceAttachment(interface: interface)
             }
         }

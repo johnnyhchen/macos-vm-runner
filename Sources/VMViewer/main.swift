@@ -163,7 +163,8 @@ final class ViewerRuntimeController: NSObject, NSApplicationDelegate, NSWindowDe
             diskImageURL: URL(fileURLWithPath: diskImagePath),
             sharedDirectoryURL: sharedDir,
             network: .nat,
-            bridgedAllowed: false
+            bridgedAllowed: false,
+            macAddress: runMetadata.macAddress
         )
 
         let configuration = try VMConfigurationBuilder().build(request: buildRequest)

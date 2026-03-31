@@ -19,6 +19,7 @@ public struct RunMetadata: Codable, Equatable, Sendable {
     public let auxiliaryStoragePath: String?
     public let vmCPU: Int?
     public let vmMemGiB: Int?
+    public let macAddress: String?
     public let jobspecPath: String?
     public let createdAt: Date
 
@@ -34,6 +35,7 @@ public struct RunMetadata: Codable, Equatable, Sendable {
         case auxiliaryStoragePath = "auxiliary_storage_path"
         case vmCPU = "vm_cpu"
         case vmMemGiB = "vm_mem_gib"
+        case macAddress = "mac_address"
         case jobspecPath = "jobspec_path"
         case createdAt = "created_at"
     }
@@ -49,6 +51,7 @@ public struct RunMetadata: Codable, Equatable, Sendable {
         auxiliaryStoragePath: String?,
         vmCPU: Int?,
         vmMemGiB: Int?,
+        macAddress: String? = nil,
         jobspecPath: String?,
         createdAt: Date = Date()
     ) {
@@ -63,6 +66,7 @@ public struct RunMetadata: Codable, Equatable, Sendable {
         self.auxiliaryStoragePath = auxiliaryStoragePath
         self.vmCPU = vmCPU
         self.vmMemGiB = vmMemGiB
+        self.macAddress = macAddress
         self.jobspecPath = jobspecPath
         self.createdAt = createdAt
     }
@@ -85,6 +89,7 @@ public struct RunMetadata: Codable, Equatable, Sendable {
         auxiliaryStoragePath = try container.decodeIfPresent(String.self, forKey: .auxiliaryStoragePath)
         vmCPU = try container.decodeIfPresent(Int.self, forKey: .vmCPU)
         vmMemGiB = try container.decodeIfPresent(Int.self, forKey: .vmMemGiB)
+        macAddress = try container.decodeIfPresent(String.self, forKey: .macAddress)
         jobspecPath = try container.decodeIfPresent(String.self, forKey: .jobspecPath)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
     }

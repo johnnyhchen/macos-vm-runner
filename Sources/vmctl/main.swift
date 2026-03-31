@@ -10,9 +10,12 @@ struct VMCTL: ParsableCommand {
             Template.self,
             Run.self,
             Attach.self,
+            Info.self,
             SSH.self,
-            VNC.self,
+            VNCGroup.self,
             Kill.self,
+            Suspend.self,
+            Resume.self,
             GC.self,
             Migrate.self,
         ]
@@ -32,14 +35,6 @@ struct SSH: ParsableCommand {
 
     mutating func run() throws {
         PlaceholderCommands.run("ssh")
-    }
-}
-
-struct VNC: ParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "vnc", abstract: "Connect to VM screen sharing.")
-
-    mutating func run() throws {
-        PlaceholderCommands.run("vnc")
     }
 }
 

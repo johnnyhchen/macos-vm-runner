@@ -24,6 +24,15 @@ struct Run: ParsableCommand {
     @Flag(name: .long, help: "Launch VM in a GUI viewer process and keep it running.")
     var gui = false
 
+    @Flag(name: .long, help: "Launch VM headlessly (no window, no Dock icon, no focus steal).")
+    var headless = false
+
+    mutating func validate() throws {
+        if gui && headless {
+            throw ValidationError("--gui and --headless are mutually exclusive.")
+        }
+    }
+
     mutating func run() throws {
         do {
             if gui {
@@ -40,6 +49,24 @@ struct Run: ParsableCommand {
                     print("viewer_status: already_running pid=\(launch.pid)")
                 } else {
                     print("viewer_status: launched pid=\(launch.pid)")
+                }
+                return
+            }
+
+            if headless {
+                let prepared = try RunOrchestrator().prepareRun(
+                    templateName: templateName,
+                    jobspecPath: jobspec,
+                    allowFullCopy: allowFullCopy
+                )
+                let launch = try HeadlessLauncher.launch(runDir: prepared.runDirectory)
+                print("run_id: \(prepared.runID)")
+                print("run_dir: \(prepared.runDirectory.path)")
+                print("clone_mode: \(prepared.cloneMode.rawValue)")
+                if launch.alreadyRunning {
+                    print("headless_status: already_running pid=\(launch.pid)")
+                } else {
+                    print("headless_status: launched pid=\(launch.pid)")
                 }
                 return
             }
